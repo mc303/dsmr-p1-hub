@@ -1,0 +1,7 @@
+# real credentials
+.env
+
+# Python build and test leftovers
+__pycache__/
+*.egg-info/
+.pytest_cache/
