@@ -1,0 +1,29 @@
+services:
+  p1-reader:
+    build: ./src
+    image: p1-usb-reader:local
+    container_name: p1-reader
+    restart: unless-stopped
+    environment:
+      # Values come from .env through compose; only these named settings reach the container.
+      - TZ=${TZ:-Europe/Amsterdam}
+      - SERIAL_DEVICE=/dev/ttyUSB0
+      - DSMR_VERSION=${DSMR_VERSION:-5}
+      - MQTT_HOST=${MQTT_HOST:-mosquitto}
+      - MQTT_PORT=${MQTT_PORT:-1883}
+      - MQTT_USER=${MQTT_USER:?set MQTT_USER in .env}
+      - MQTT_PASSWORD=${MQTT_PASSWORD:?set MQTT_PASSWORD in .env}
+      - MQTT_BASE_TOPIC=${MQTT_BASE_TOPIC:-p1-reader}
+      - MQTT_HA_DISCOVERY=${MQTT_HA_DISCOVERY:-true}
+      - TCP_PORT=${TCP_PORT:-3020}
+    devices:
+      - ${SERIAL_DEVICE:?set SERIAL_DEVICE in .env}:/dev/ttyUSB0
+    ports:
+      - "${TCP_PORT:-3020}:${TCP_PORT:-3020}"
+    networks:
+      - smarthome
+
+networks:
+  smarthome:
+    external: true
+    name: smarthome
