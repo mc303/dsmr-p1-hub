@@ -1,0 +1,153 @@
+# p1-usb-reader
+
+Reads a Dutch smart meter's P1 port through a USB-serial cable and shares the
+telegrams from one Docker container: over MQTT for Home Assistant and any other
+app, and over a TCP socket as the raw stream for anything that parses DSMR itself.
+
+```
+smart meter P1 ─ USB cable ─ /dev/ttyUSB0 ─ p1-reader ─┬─ MQTT: one topic per value,
+                                                       │   one raw telegram topic,
+                                                       │   Home Assistant discovery
+                                                       └─ TCP 3020: every raw telegram,
+                                                           for any number of clients
+```
+
+A serial port has one reader. If another program reads the same cable, both get
+fragments and both fail their CRC checks. This container is meant to be that one
+reader, with everything else downstream of it. [DSMR Reader](#dsmr-reader) and
+Home Assistant's own DSMR integration can both read from the TCP socket.
+
+## Topics
+
+| Topic | Payload |
+|---|---|
+| `<base>/telegram` | The latest raw telegram, as the meter sent it |
+| `<base>/sensor/<slug>/state` | One value, see the slugs below |
+
+All messages are retained, so a new subscriber sees the last values at once.
+`<base>` is `MQTT_BASE_TOPIC`, `p1-reader` by default.
+
+| Slug | Value |
+|---|---|
+| `energy_delivered_tariff1`, `energy_delivered_tariff2` | Energy consumed, per tariff (kWh) |
+| `energy_returned_tariff1`, `energy_returned_tariff2` | Energy produced, per tariff (kWh) |
+| `power_delivered`, `power_returned` | Current power consumed and produced (kW) |
+| `voltage_l1` to `voltage_l3` | Voltage per phase (V) |
+| `current_l1` to `current_l3` | Current per phase (A) |
+| `mbus<N>_<kind>` and `mbus<N>_<kind>_timestamp` | Reading and capture time of M-Bus device on channel N: `gas`, `water`, `heat`, `cool` or `electricity` |
+| `message_timestamp` | Timestamp of the telegram |
+| `equipment_id`, `electricity_tariff`, `dsmr_version` | Meter serial number, active tariff, DSMR version (for example `50`) |
+
+With discovery on, Home Assistant shows these as one device named "P1 Reader".
+Use either discovery or the TCP socket in Home Assistant, not both, or every
+entity appears twice.
+
+## Settings
+
+All settings are environment variables.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SERIAL_DEVICE` | `/dev/ttyUSB0` | Serial port inside the container |
+| `DSMR_VERSION` | `5` | `2.2`, `4` or `5`: sets baud rate, framing and telegram layout |
+| `MQTT_HOST`, `MQTT_PORT` | `mosquitto`, `1883` | Broker |
+| `MQTT_USER`, `MQTT_PASSWORD` | empty | Broker login |
+| `MQTT_BASE_TOPIC` | `p1-reader` | Prefix of all topics |
+| `MQTT_HA_DISCOVERY` | `true` | Publish Home Assistant discovery messages |
+| `MQTT_DISCOVERY_PREFIX` | `homeassistant` | Prefix of the discovery topics |
+| `TCP_PORT` | `3020` | Raw telegram socket |
+| `TZ` | UTC | Time zone for timestamp values |
+| `REPLAY_FILE` | unset | Read telegrams from a file instead of the port, for testing |
+
+## Tests
+
+Python on the development machine has no pip, so the tests run in a container:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/src:/app" -w /app python:3.13-slim \
+  sh -c "python -m venv /tmp/venv && /tmp/venv/bin/pip install -q -e '.[dev]' && /tmp/venv/bin/pytest -q -p no:cacheprovider"
+```
+
+The parser tests use the example telegram from the P1 standard, section 6.13.
+`src/tests/make_fixture.py` builds it and explains why its checksum differs from
+the one printed in the standard.
+
+## Try it without a meter
+
+```bash
+docker build -t p1-usb-reader:local src/
+docker run --rm -p 127.0.0.1:3020:3020 -e REPLAY_FILE=/telegrams.txt \
+  -v "$PWD/src/tests/dsmr5_example.txt:/telegrams.txt:ro" p1-usb-reader:local
+```
+
+This sends the example telegram once per second to MQTT (which fails harmlessly
+until a broker is reachable) and to the TCP socket. Read the socket with
+`nc 127.0.0.1 3020` in a second terminal.
+
+## Deploy on the host
+
+The repository root is laid out like the other compose stacks, so it is copied
+as a whole to `~/compose/p1-reader/`.
+
+1. Copy the folder without `.git`, `.env` and the tooling folders:
+   ```bash
+   rsync -av --exclude .git --exclude .env \
+     ./ you@<host>:compose/p1-reader/
+   ```
+2. On the host, create the settings file and fill in the broker login:
+   ```bash
+   cd ~/compose/p1-reader
+   cp .env.example .env
+   chmod 600 .env
+   ```
+3. Start it. The first run builds the image, which takes a few minutes on the host:
+   ```bash
+   ./start.sh
+   ```
+4. Check the log, then verify as described below:
+   ```bash
+   docker logs p1-reader
+   ```
+
+`./stop.sh` stops and removes the container. After a code change, copy the
+folder again and run `./start.sh`.
+
+## DSMR Reader
+
+DSMR Reader can take its telegrams from this container over TCP instead of
+reading the cable itself. In its compose file, service `dsmr`:
+
+```diff
+     devices:
+-      - /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_XXXXXXXX-if00-port0:/dev/ttyUSB0
+     environment:
++      - DSMRREADER_REMOTE_DATALOGGER_INPUT_METHOD=ipv4
++      - DSMRREADER_REMOTE_DATALOGGER_NETWORK_HOST=p1-reader
++      - DSMRREADER_REMOTE_DATALOGGER_NETWORK_PORT=3020
+```
+
+Both containers must share a Docker network, `smarthome` in the compose file
+above, so that `p1-reader` resolves. Switch over in this order to keep the gap to
+a minute or two: stop DSMR Reader, start p1-reader, wait for its first valid
+telegram in the log, then start DSMR Reader. To roll back, restore the previous
+compose file, stop p1-reader and start DSMR Reader.
+
+## Verify
+
+```bash
+docker logs p1-reader                                   # "First valid telegram received"
+docker exec -i mosquitto mosquitto_sub -t 'p1-reader/#' -v -W 5 </dev/null
+nc <host> 3020                                        # raw telegrams, one per second
+```
+
+In Home Assistant, the device "P1 Reader" appears with its entities.
+
+## Troubleshooting
+
+- **`Serial port ... failed` in the log**: the cable is missing or mapped under
+  another path. Check `ls -l /dev/serial/by-id/` on the host. On Ubuntu, `brltty`
+  can claim USB-serial chips, so that no device appears at all.
+- **Many `Skipping telegram (InvalidChecksumError ...)` lines**: something else
+  is reading the same serial port, or the `DSMR_VERSION` does not match the meter.
+- **No MQTT connection**: the log shows the broker's reason code; `5` means the
+  login was rejected.
