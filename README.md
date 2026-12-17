@@ -92,33 +92,32 @@ other stacks. That folder holds your own stack files (`.compose.env`, `start.sh`
 `stop.sh` and the environment files); they are not part of this repository. The
 repository supplies what belongs to the service itself.
 
-1. Copy the compose file and the sources into the stack folder:
+1. Copy the compose file into the stack folder:
    ```bash
-   rsync -av --exclude='__pycache__' --exclude='*.egg-info' docker-compose-p1-reader.yaml src \
-     you@<host>:compose/p1-reader/
+   rsync -av docker-compose-p1-reader.yaml you@<host>:compose/p1-reader/
    ```
 2. Put the settings in the stack's environment files. `.env.example` lists them.
    The compose file requires `MQTT_USER`, `MQTT_PASSWORD` and `SERIAL_DEVICE`;
    the rest has a default.
-3. Build, then start. The first build takes about a minute and a half on the host:
+3. Log in to the registry once on the host, because the image is private (a token
+   with `read:packages`), then start:
    ```bash
-   cd ~/compose/p1-reader
-   docker compose --env-file ./.env --env-file ./.env.sec -p p1-reader -f docker-compose-p1-reader.yaml build
-   ./start.sh
+   docker login ghcr.io -u <github-user>
+   cd ~/compose/p1-reader && ./start.sh
    ```
-   Starting also opens the serial port. If something else still reads the cable,
-   build first and start only when you switch.
+   Starting opens the serial port: start only when nothing else reads the cable.
 4. Check the log, then verify as described below:
    ```bash
    docker logs p1-reader
    ```
 
-`./stop.sh` stops and removes the container. After a code change, copy again and
-build: `start.sh` on the host does not build by itself.
+`./stop.sh` stops and removes the container. The compose file pulls
+`ghcr.io/mc303/dsmr-p1-hub:main`; after a new image, pull again and start.
 
-GitHub Actions builds the same image for amd64 and arm64 and publishes it privately to
+GitHub Actions builds the image for amd64 and arm64 and publishes it privately to
 `ghcr.io/mc303/dsmr-p1-hub`: tag `main` for every push to `main`, and `1.2.3`, `1.2` and `latest` for
-a version tag `v1.2.3`. The steps above build on the host itself, so they do not pull from there.
+a version tag `v1.2.3`. `latest` does not exist yet, because `v0.1.0` predates the workflow; the first
+version tag pushed afterwards creates it.
 
 ## DSMR Reader
 

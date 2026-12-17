@@ -1,11 +1,11 @@
 services:
   p1-reader:
-    build: ./src
-    image: p1-usb-reader:local
+    image: ghcr.io/mc303/dsmr-p1-hub:main
     container_name: p1-reader
     restart: unless-stopped
     environment:
-      # Values come from .env through compose; only these named settings reach the container.
+      # Values come from the stack's environment files through compose;
+      # only these named settings reach the container.
       - TZ=${TZ:-Europe/Amsterdam}
       - SERIAL_DEVICE=/dev/ttyUSB0
       - DSMR_VERSION=${DSMR_VERSION:-5}
