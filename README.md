@@ -1,8 +1,9 @@
-# p1-usb-reader
+# dsmr-p1-hub
 
-Reads a Dutch smart meter's P1 port through a USB-serial cable and shares the
-telegrams from one Docker container: over MQTT for Home Assistant and any other
-app, and over a TCP socket as the raw stream for anything that parses DSMR itself.
+Reads a Dutch smart meter's P1 port through a USB-serial cable and shares what it
+reads, from one Docker container: every value over MQTT, for Home Assistant and any
+other app, and every raw telegram over a TCP socket, for programs that parse DSMR
+themselves.
 
 ```
 smart meter P1 ─ USB cable ─ /dev/ttyUSB0 ─ p1-reader ─┬─ MQTT: one topic per value,
@@ -12,168 +13,56 @@ smart meter P1 ─ USB cable ─ /dev/ttyUSB0 ─ p1-reader ─┬─ MQTT: one 
                                                            for any number of clients
 ```
 
-A serial port has one reader. If another program reads the same cable, both get
-fragments and both fail their CRC checks. This container is meant to be that one
-reader, with everything else downstream of it. [DSMR Reader](#dsmr-reader) and
-Home Assistant's own DSMR integration can both read from the TCP socket.
+## Before you start
 
-## Topics
+- **One reader per cable.** A serial port that two programs read at once gives both
+  of them broken telegrams. Stop whatever reads the cable today before you start
+  this container.
+- **The image is private.** Pulling it takes a GitHub token with `read:packages`.
+- **The compose file expects your usual stack.** It joins a Docker network named
+  `smarthome`, reaches the broker as `mosquitto`, and takes its settings from
+  your stack's environment files. On a host without those, change the compose file.
+- **The TCP port has no login.** Anyone who can reach the host can read the raw
+  telegrams there.
 
-| Topic | Payload |
-|---|---|
-| `<base>/telegram` | The latest raw telegram, as the meter sent it |
-| `<base>/sensor/<slug>/state` | One value, see the slugs below |
+The image is `ghcr.io/mc303/dsmr-p1-hub` and runs on amd64 and arm64.
 
-All messages are retained, so a new subscriber sees the last values at once.
-`<base>` is `MQTT_BASE_TOPIC`, `p1-reader` by default.
+## Install
 
-| Slug | Value |
-|---|---|
-| `energy_delivered_tariff1`, `energy_delivered_tariff2` | Energy consumed, per tariff (kWh) |
-| `energy_returned_tariff1`, `energy_returned_tariff2` | Energy produced, per tariff (kWh) |
-| `power_delivered`, `power_returned` | Current power consumed and produced (kW) |
-| `voltage_l1` to `voltage_l3` | Voltage per phase (V) |
-| `current_l1` to `current_l3` | Current per phase (A) |
-| `mbus<N>_<kind>` and `mbus<N>_<kind>_timestamp` | Reading and capture time of M-Bus device on channel N: `gas`, `water`, `heat`, `cool` or `electricity` |
-| `message_timestamp` | Timestamp of the telegram |
-| `equipment_id`, `electricity_tariff`, `dsmr_version` | Meter serial number, active tariff, DSMR version (for example `50`) |
-
-With discovery on, Home Assistant shows these as 16 entities plus two per M-Bus
-device, all on one device named "P1 Reader". The three text values are plain
-sensors whose state is the text. Use either discovery or the TCP socket in Home
-Assistant, not both, or every entity appears twice.
-
-## Settings
-
-All settings are environment variables.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `SERIAL_DEVICE` | `/dev/ttyUSB0` | Serial port inside the container |
-| `DSMR_VERSION` | `5` | `2.2`, `4` or `5`: sets baud rate, framing and telegram layout |
-| `MQTT_HOST`, `MQTT_PORT` | `mosquitto`, `1883` | Broker |
-| `MQTT_USER`, `MQTT_PASSWORD` | empty | Broker login |
-| `MQTT_BASE_TOPIC` | `p1-reader` | Prefix of all topics |
-| `MQTT_HA_DISCOVERY` | `true` | Publish Home Assistant discovery messages |
-| `MQTT_DISCOVERY_PREFIX` | `homeassistant` | Prefix of the discovery topics |
-| `TCP_PORT` | `3020` | Raw telegram socket |
-| `TZ` | UTC | Time zone for timestamp values |
-| `REPLAY_FILE` | unset | Read telegrams from a file instead of the port, for testing |
-
-## Tests
-
-Python on the development machine has no pip, so the tests run in a container:
+On the host, in the stack folder:
 
 ```bash
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/src:/app" -w /app python:3.13-slim \
-  sh -c "python -m venv /tmp/venv && /tmp/venv/bin/pip install -q -e '.[dev]' && /tmp/venv/bin/pytest -q -p no:cacheprovider"
+docker login ghcr.io -u mc303             # once per host, with the token as password
+cd ~/compose/p1-reader && ./start.sh
+docker logs p1-reader                     # look for "First valid telegram received"
 ```
 
-The parser tests use the example telegram from the P1 standard, section 6.13.
-`src/tests/make_fixture.py` builds it and explains why its checksum differs from
-the one printed in the standard.
+The folder holds `docker-compose-p1-reader.yaml` from this repository, next to your
+own stack files. [Install on a host](docs/how-to/install-on-a-host.md) has every
+step and [Change the settings](docs/how-to/change-the-settings.md) the settings.
 
-## Try it without a meter
+No meter at hand? [Try it without a meter](docs/how-to/try-it-without-a-meter.md)
+runs the container on an example telegram.
 
-```bash
-docker build -t p1-usb-reader:local src/
-docker run --rm -p 127.0.0.1:3020:3020 -e REPLAY_FILE=/telegrams.txt \
-  -v "$PWD/src/tests/dsmr5_example.txt:/telegrams.txt:ro" p1-usb-reader:local
-```
+## What you get
 
-This sends the example telegram once per second to MQTT (which fails harmlessly
-until a broker is reachable) and to the TCP socket. Read the socket with
-`nc 127.0.0.1 3020` in a second terminal.
+- **MQTT:** one topic per value, each kept by the broker, and the whole telegram on
+  one topic. [Read the values over MQTT](docs/how-to/read-the-values-over-mqtt.md)
+- **Home Assistant:** a device named "P1 Reader" with sixteen entities, plus two for
+  each gas, water or heat meter the telegram carries.
+  [Use the values in Home Assistant](docs/how-to/use-the-values-in-home-assistant.md)
+- **TCP:** the raw telegrams, for DSMR Reader, Home Assistant's DSMR integration or
+  your own scripts. [Read the raw telegrams over TCP](docs/how-to/read-the-raw-telegrams-over-tcp.md)
 
-## Deploy on the host
+## All how-tos
 
-The service runs from a stack folder on the host with the same layout as your
-other stacks. That folder holds your own stack files (`.compose.env`, `start.sh`,
-`stop.sh` and the environment files); they are not part of this repository. The
-repository supplies what belongs to the service itself.
-
-1. Copy the compose file into the stack folder:
-   ```bash
-   rsync -av docker-compose-p1-reader.yaml you@<host>:compose/p1-reader/
-   ```
-2. Put the settings in the stack's environment files. `.env.example` lists them.
-   The compose file requires `MQTT_USER`, `MQTT_PASSWORD` and `SERIAL_DEVICE`;
-   the rest has a default.
-3. Log in to the registry once on the host, because the image is private (a token
-   with `read:packages`), then start:
-   ```bash
-   docker login ghcr.io -u <github-user>
-   cd ~/compose/p1-reader && ./start.sh
-   ```
-   Starting opens the serial port: start only when nothing else reads the cable.
-4. Check the log, then verify as described below:
-   ```bash
-   docker logs p1-reader
-   ```
-
-`./stop.sh` stops and removes the container. The compose file pulls
-`ghcr.io/mc303/dsmr-p1-hub:main`; after a new image, pull again and start.
-
-GitHub Actions builds the image for amd64 and arm64 and publishes it privately to
-`ghcr.io/mc303/dsmr-p1-hub`: tag `main` for every push to `main`, and `1.2.3`, `1.2` and `latest` for
-a version tag `v1.2.3`. `latest` does not exist yet, because `v0.1.0` predates the workflow; the first
-version tag pushed afterwards creates it.
-
-## DSMR Reader
-
-DSMR Reader can take its telegrams from this container over TCP instead of
-reading the cable itself. Its datalogger takes the input method from its own
-database, not from environment variables, so the switch is made in two places:
-
-1. In its web UI, under Configuration: set the input method to
-   "Network socket (IPv4)", the address to `p1-reader` and the port to `3020`.
-2. In its compose file, service `dsmr`: take out the cable, so that a reset of the
-   setting cannot put two readers on one port:
-   ```yaml
-   # devices:
-   #   - /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_XXXXXXXX-if00-port0:/dev/ttyUSB0
-   ```
-
-Both containers must share a Docker network, `smarthome` in the compose file
-above, so that `p1-reader` resolves. The datalogger reads the setting only when it
-starts, so switch over in this order to keep the gap to a minute or two: save the
-setting, stop DSMR Reader, start p1-reader, wait for its first valid telegram in
-the log, then start DSMR Reader.
-
-DSMR Reader opens a new TCP connection for every reading, so p1-reader logs
-connections at debug level and counts the connections it served in the summary
-line it writes every five minutes.
-
-To roll back, restore the previous compose file, set the input method back to
-"Serial port", stop p1-reader and start DSMR Reader.
-
-## Verify
-
-```bash
-docker logs p1-reader                                   # "First valid telegram received"
-docker exec mosquitto mosquitto_sub -u p1-reader \
-  -P "$(sed -n 's/^MQTT_PASSWORD=//p' ~/compose/p1-reader/.env.sec)" \
-  -t 'p1-reader/#' -v -W 5 </dev/null                   # values for 5 seconds
-nc <host> 3020                                        # raw telegrams, one per second
-```
-
-The broker refuses anonymous connections, so the subscribe command logs in with the
-account from the stack's environment files (`.env.sec` above). `not authorised` means
-that login does not match the broker, and `Timed out` after five seconds is normal:
-the command stops itself.
-
-In Home Assistant, the device "P1 Reader" appears with its entities, 18 for a
-meter with one M-Bus device.
-
-## Troubleshooting
-
-- **`Serial port ... failed` in the log**: the cable is missing or mapped under
-  another path. Check `ls -l /dev/serial/by-id/` on the host. On Ubuntu, `brltty`
-  can claim USB-serial chips, so that no device appears at all.
-- **Many `Skipping telegram (InvalidChecksumError ...)` lines**: something else
-  is reading the same serial port, or the `DSMR_VERSION` does not match the meter.
-- **No MQTT connection**: the log shows the broker's reason code; `5` means the
-  login was rejected.
-- **A value is missing in Home Assistant**: the broker keeps every discovery
-  message, also a rejected one. Look for an error with `MQTT discovery` in the
-  Home Assistant log.
+- [Install on a host](docs/how-to/install-on-a-host.md)
+- [Change the settings](docs/how-to/change-the-settings.md)
+- [Check that it works](docs/how-to/check-that-it-works.md)
+- [Try it without a meter](docs/how-to/try-it-without-a-meter.md)
+- [Read the values over MQTT](docs/how-to/read-the-values-over-mqtt.md)
+- [Use the values in Home Assistant](docs/how-to/use-the-values-in-home-assistant.md)
+- [Read the raw telegrams over TCP](docs/how-to/read-the-raw-telegrams-over-tcp.md)
+- [Connect DSMR Reader](docs/how-to/connect-dsmr-reader.md)
+- [Fix problems](docs/how-to/fix-problems.md)
+- [Build from the source and run the tests](docs/how-to/build-from-the-source.md)
