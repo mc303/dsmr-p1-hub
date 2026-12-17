@@ -31,7 +31,7 @@ def test_values_absent_from_the_telegram_are_not_published():
 def test_gas_meter_entities(telegram):
     reading, stamp = sensors.mbus_entities(telegram)
     assert (reading.component, reading.slug, reading.name) == ("sensor", "mbus1_gas", "Gas Reading")
-    assert (reading.unit, reading.device_class, reading.state_class) == ("m3", "gas", "total_increasing")
+    assert (reading.unit, reading.device_class, reading.state_class) == ("m³", "gas", "total_increasing")
     assert (stamp.slug, stamp.device_class) == ("mbus1_gas_timestamp", "timestamp")
 
 
@@ -53,7 +53,7 @@ def test_every_static_entity_is_complete():
     slugs = [entity.slug for entity in sensors.ENTITIES]
     assert len(set(slugs)) == len(slugs)
     for entity in sensors.ENTITIES:
-        assert entity.component in ("sensor", "text_sensor")
+        assert entity.component in ("sensor", "text")
         assert entity.attr and entity.name
         if entity.device_class in ("energy", "power", "voltage", "current"):
             assert entity.unit and entity.state_class

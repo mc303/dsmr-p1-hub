@@ -56,8 +56,12 @@ ENTITIES = tuple(
             "total_increasing" if device_class == "energy" else "measurement", attr)
      for attr, slug, name, unit, device_class in MEASUREMENTS]
     + [TIMESTAMP]
-    + [Entity("text_sensor", slug, name, None, None, None, attr) for attr, slug, name in TEXTS]
+    # "text" is the MQTT discovery type Home Assistant accepts for text values; "text_sensor" is ignored.
+    + [Entity("text", slug, name, None, None, None, attr) for attr, slug, name in TEXTS]
 )
+
+# Units as the meter sends them, in the spelling Home Assistant requires for the device class
+MBUS_UNITS = {"m3": "m³"}
 
 # M-Bus device type code -> (slug part, Home Assistant device class)
 MBUS_TYPES = {
@@ -97,7 +101,8 @@ def mbus_entities(telegram: object) -> list[Entity]:
         name = f"{kind.capitalize()} Reading" if kind in ("electricity", "gas", "heat", "cool", "water") \
             else f"M-Bus {device.channel_id} Reading"
         reading = device.MBUS_METER_READING
-        entities.append(Entity("sensor", slug, name, reading.unit, device_class, "total_increasing", None))
+        unit = MBUS_UNITS.get(reading.unit, reading.unit)
+        entities.append(Entity("sensor", slug, name, unit, device_class, "total_increasing", None))
         entities.append(Entity("sensor", f"{slug}_timestamp", f"{name} Timestamp", None, "timestamp", None, None))
     return entities
 

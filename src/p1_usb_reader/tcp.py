@@ -38,7 +38,8 @@ class RawStream:
     async def _on_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = writer.get_extra_info("peername")
         self._writers.add(writer)
-        logger.info("TCP client %s connected (%d total)", peer, len(self._writers))
+        # Debug level: DSMR Reader reconnects for every reading.
+        logger.debug("TCP client %s connected (%d total)", peer, len(self._writers))
         try:
             await reader.read()  # returns when the client disconnects
         except (ConnectionError, OSError):
@@ -46,7 +47,7 @@ class RawStream:
         finally:
             self._writers.discard(writer)
             writer.close()
-            logger.info("TCP client %s disconnected (%d total)", peer, len(self._writers))
+            logger.debug("TCP client %s disconnected (%d total)", peer, len(self._writers))
 
     def broadcast(self, data: bytes) -> None:
         """Send to every client without waiting; drop a client that fell behind."""

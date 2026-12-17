@@ -60,7 +60,8 @@ async def main() -> None:
             version = getattr(telegram, "P1_MESSAGE_HEADER", None)
             logger.info("First valid telegram received (DSMR version %s)", getattr(version, "value", "?"))
         if valid % SUMMARY_EVERY == 0:
-            logger.info("%d valid telegrams published, %d skipped", valid, skipped)
+            logger.info("%d valid telegrams published, %d skipped, %d TCP client(s) connected",
+                        valid, skipped, stream.client_count)
 
 
 if __name__ == "__main__":

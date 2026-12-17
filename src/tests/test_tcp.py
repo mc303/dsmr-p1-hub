@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from types import SimpleNamespace
 
 from p1_usb_reader import tcp
@@ -6,23 +7,26 @@ from p1_usb_reader import tcp
 PAYLOAD = b"/ISk5\\2MT382-1000\r\n\r\n1-0:1.7.0(01.193*kW)\r\n!0000\r\n"
 
 
-def test_every_client_receives_the_raw_telegram_and_leaving_clients_are_forgotten():
+def test_every_client_receives_the_raw_telegram_and_leaving_clients_are_forgotten(caplog):
     async def run():
         stream = tcp.RawStream()
         await stream.start(0)
-        first_reader, first_writer = await asyncio.open_connection("127.0.0.1", stream.port)
-        second_reader, second_writer = await asyncio.open_connection("127.0.0.1", stream.port)
-        await asyncio.sleep(0.05)
-        assert stream.client_count == 2
+        # DSMR Reader reconnects for every reading, so connecting is not worth an info line.
+        with caplog.at_level(logging.INFO, logger="p1_usb_reader.tcp"):
+            first_reader, first_writer = await asyncio.open_connection("127.0.0.1", stream.port)
+            second_reader, second_writer = await asyncio.open_connection("127.0.0.1", stream.port)
+            await asyncio.sleep(0.05)
+            assert stream.client_count == 2
 
-        stream.broadcast(PAYLOAD)
+            stream.broadcast(PAYLOAD)
 
-        assert await asyncio.wait_for(first_reader.readexactly(len(PAYLOAD)), 1) == PAYLOAD
-        assert await asyncio.wait_for(second_reader.readexactly(len(PAYLOAD)), 1) == PAYLOAD
+            assert await asyncio.wait_for(first_reader.readexactly(len(PAYLOAD)), 1) == PAYLOAD
+            assert await asyncio.wait_for(second_reader.readexactly(len(PAYLOAD)), 1) == PAYLOAD
 
-        first_writer.close()
-        await asyncio.sleep(0.05)
-        assert stream.client_count == 1
+            first_writer.close()
+            await asyncio.sleep(0.05)
+            assert stream.client_count == 1
+        assert "TCP client" not in caplog.text
         second_writer.close()
         await stream.stop()
 
