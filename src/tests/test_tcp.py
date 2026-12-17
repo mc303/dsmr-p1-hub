@@ -17,6 +17,7 @@ def test_every_client_receives_the_raw_telegram_and_leaving_clients_are_forgotte
             second_reader, second_writer = await asyncio.open_connection("127.0.0.1", stream.port)
             await asyncio.sleep(0.05)
             assert stream.client_count == 2
+            assert stream.connections == 2
 
             stream.broadcast(PAYLOAD)
 
@@ -26,6 +27,7 @@ def test_every_client_receives_the_raw_telegram_and_leaving_clients_are_forgotte
             first_writer.close()
             await asyncio.sleep(0.05)
             assert stream.client_count == 1
+            assert stream.connections == 2  # a disconnect does not undo a connection
         assert "TCP client" not in caplog.text
         second_writer.close()
         await stream.stop()

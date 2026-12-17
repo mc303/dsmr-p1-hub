@@ -142,8 +142,8 @@ setting, stop DSMR Reader, start p1-reader, wait for its first valid telegram in
 the log, then start DSMR Reader.
 
 DSMR Reader opens a new TCP connection for every reading, so p1-reader logs
-connections at debug level and counts its clients in the summary line it writes
-every five minutes.
+connections at debug level and counts the connections it served in the summary
+line it writes every five minutes.
 
 To roll back, restore the previous compose file, set the input method back to
 "Serial port", stop p1-reader and start DSMR Reader.

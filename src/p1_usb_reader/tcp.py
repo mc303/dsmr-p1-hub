@@ -15,6 +15,7 @@ class RawStream:
         self._max_pending = max_pending
         self._writers: set[asyncio.StreamWriter] = set()
         self._server: asyncio.AbstractServer | None = None
+        self._connections = 0
 
     async def start(self, port: int) -> None:
         self._server = await asyncio.start_server(self._on_client, "0.0.0.0", port)
@@ -35,9 +36,15 @@ class RawStream:
     def client_count(self) -> int:
         return len(self._writers)
 
+    @property
+    def connections(self) -> int:
+        """Every client accepted since start."""
+        return self._connections
+
     async def _on_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = writer.get_extra_info("peername")
         self._writers.add(writer)
+        self._connections += 1
         # Debug level: DSMR Reader reconnects for every reading.
         logger.debug("TCP client %s connected (%d total)", peer, len(self._writers))
         try:
