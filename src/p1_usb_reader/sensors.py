@@ -56,8 +56,8 @@ ENTITIES = tuple(
             "total_increasing" if device_class == "energy" else "measurement", attr)
      for attr, slug, name, unit, device_class in MEASUREMENTS]
     + [TIMESTAMP]
-    # "text" is the MQTT discovery type Home Assistant accepts for text values; "text_sensor" is ignored.
-    + [Entity("text", slug, name, None, None, None, attr) for attr, slug, name in TEXTS]
+    # Text values as plain sensors: Home Assistant's "text" type must be writable and it ignores "text_sensor".
+    + [Entity("sensor", slug, name, None, None, None, attr) for attr, slug, name in TEXTS]
 )
 
 # Units as the meter sends them, in the spelling Home Assistant requires for the device class

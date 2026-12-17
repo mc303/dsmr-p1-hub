@@ -61,15 +61,15 @@ def test_discovery_topic_follows_the_home_assistant_convention():
             == "homeassistant/sensor/p1-reader/power_delivered/config")
 
 
-def test_text_values_use_the_discovery_type_home_assistant_accepts():
+def test_text_values_are_plain_sensors_with_string_states():
+    """Seen on Home Assistant 2026.12.2: its "text" type must be writable and it ignores "text_sensor"."""
     client, publisher = make_publisher()
     publisher.on_connect(None, None, None, 0, None)
-    assert sorted(t for t in discovery_messages(client) if t.startswith("homeassistant/text/")) == [
-        "homeassistant/text/p1-reader/dsmr_version/config",
-        "homeassistant/text/p1-reader/electricity_tariff/config",
-        "homeassistant/text/p1-reader/equipment_id/config",
-    ]
-    assert not any(t.startswith("homeassistant/text_sensor/") for t in discovery_messages(client))
+    assert not any("/text" in topic for topic in discovery_messages(client))
+    for slug in ("dsmr_version", "electricity_tariff", "equipment_id"):
+        [payload] = [json.loads(p) for t, p, _ in client.published
+                     if t == f"homeassistant/sensor/p1-reader/{slug}/config"]
+        assert set(payload) == {"name", "state_topic", "unique_id", "device"}
 
 
 def test_connected_announces_every_entity_once():

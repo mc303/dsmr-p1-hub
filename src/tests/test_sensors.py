@@ -53,7 +53,7 @@ def test_every_static_entity_is_complete():
     slugs = [entity.slug for entity in sensors.ENTITIES]
     assert len(set(slugs)) == len(slugs)
     for entity in sensors.ENTITIES:
-        assert entity.component in ("sensor", "text")
+        assert entity.component == "sensor"
         assert entity.attr and entity.name
         if entity.device_class in ("energy", "power", "voltage", "current"):
             assert entity.unit and entity.state_class
