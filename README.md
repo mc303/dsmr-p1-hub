@@ -120,6 +120,10 @@ as a whole to `~/compose/p1-reader/`.
 `./stop.sh` stops and removes the container. After a code change, copy the
 folder again and run `./start.sh`.
 
+GitHub Actions builds the same image for amd64 and arm64 and publishes it privately to
+`ghcr.io/mc303/dsmr-p1-hub`: tag `main` for every push to `main`, and `1.2.3`, `1.2` and `latest` for
+a version tag `v1.2.3`. The steps above build on the host itself, so they do not pull from there.
+
 ## DSMR Reader
 
 DSMR Reader can take its telegrams from this container over TCP instead of
