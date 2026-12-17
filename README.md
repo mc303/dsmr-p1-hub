@@ -38,9 +38,10 @@ All messages are retained, so a new subscriber sees the last values at once.
 | `message_timestamp` | Timestamp of the telegram |
 | `equipment_id`, `electricity_tariff`, `dsmr_version` | Meter serial number, active tariff, DSMR version (for example `50`) |
 
-With discovery on, Home Assistant shows these as one device named "P1 Reader".
-Use either discovery or the TCP socket in Home Assistant, not both, or every
-entity appears twice.
+With discovery on, Home Assistant shows these as 16 entities plus two per M-Bus
+device, all on one device named "P1 Reader". The three text values are plain
+sensors whose state is the text. Use either discovery or the TCP socket in Home
+Assistant, not both, or every entity appears twice.
 
 ## Settings
 
@@ -89,10 +90,10 @@ until a broker is reachable) and to the TCP socket. Read the socket with
 The repository root is laid out like the other compose stacks, so it is copied
 as a whole to `~/compose/p1-reader/`.
 
-1. Copy the folder without `.git`, `.env` and the tooling folders:
+1. Copy everything that is not ignored by git, except `.git` itself. This keeps
+   `.env`, the tooling folders and Python caches at home:
    ```bash
-   rsync -av --exclude .git --exclude .env \
-     ./ you@<host>:compose/p1-reader/
+   rsync -av --filter=':- .gitignore' --exclude .git ./ you@<host>:compose/p1-reader/
    ```
 2. On the host, create the settings file and fill in the broker login:
    ```bash
@@ -100,9 +101,16 @@ as a whole to `~/compose/p1-reader/`.
    cp .env.example .env
    chmod 600 .env
    ```
-3. Start it. The first run builds the image, which takes a few minutes on the host:
+3. Start it. The first run builds the image, which takes about a minute and a half
+   on the host:
    ```bash
    ./start.sh
+   ```
+   This also starts the container, which opens the serial port. If something else
+   still reads the cable, build first without starting and run `./start.sh` only
+   when you switch:
+   ```bash
+   docker compose --env-file ./.env -p p1-reader -f docker-compose-p1-reader.yaml build
    ```
 4. Check the log, then verify as described below:
    ```bash
@@ -115,22 +123,30 @@ folder again and run `./start.sh`.
 ## DSMR Reader
 
 DSMR Reader can take its telegrams from this container over TCP instead of
-reading the cable itself. In its compose file, service `dsmr`:
+reading the cable itself. Its datalogger takes the input method from its own
+database, not from environment variables, so the switch is made in two places:
 
-```diff
-     devices:
--      - /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_XXXXXXXX-if00-port0:/dev/ttyUSB0
-     environment:
-+      - DSMRREADER_REMOTE_DATALOGGER_INPUT_METHOD=ipv4
-+      - DSMRREADER_REMOTE_DATALOGGER_NETWORK_HOST=p1-reader
-+      - DSMRREADER_REMOTE_DATALOGGER_NETWORK_PORT=3020
-```
+1. In its web UI, under Configuration: set the input method to
+   "Network socket (IPv4)", the address to `p1-reader` and the port to `3020`.
+2. In its compose file, service `dsmr`: take out the cable, so that a reset of the
+   setting cannot put two readers on one port:
+   ```yaml
+   # devices:
+   #   - /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_XXXXXXXX-if00-port0:/dev/ttyUSB0
+   ```
 
 Both containers must share a Docker network, `smarthome` in the compose file
-above, so that `p1-reader` resolves. Switch over in this order to keep the gap to
-a minute or two: stop DSMR Reader, start p1-reader, wait for its first valid
-telegram in the log, then start DSMR Reader. To roll back, restore the previous
-compose file, stop p1-reader and start DSMR Reader.
+above, so that `p1-reader` resolves. The datalogger reads the setting only when it
+starts, so switch over in this order to keep the gap to a minute or two: save the
+setting, stop DSMR Reader, start p1-reader, wait for its first valid telegram in
+the log, then start DSMR Reader.
+
+DSMR Reader opens a new TCP connection for every reading, so p1-reader logs
+connections at debug level and counts its clients in the summary line it writes
+every five minutes.
+
+To roll back, restore the previous compose file, set the input method back to
+"Serial port", stop p1-reader and start DSMR Reader.
 
 ## Verify
 
@@ -143,9 +159,11 @@ nc <host> 3020                                        # raw telegrams, one per s
 ```
 
 The broker refuses anonymous connections, so the subscribe command logs in with the
-account from `.env`. `not authorised` means that login does not match the broker.
+account from `.env`. `not authorised` means that login does not match the broker,
+and `Timed out` after five seconds is normal: the command stops itself.
 
-In Home Assistant, the device "P1 Reader" appears with its entities.
+In Home Assistant, the device "P1 Reader" appears with its entities, 18 for a
+meter with one M-Bus device.
 
 ## Troubleshooting
 
@@ -156,3 +174,6 @@ In Home Assistant, the device "P1 Reader" appears with its entities.
   is reading the same serial port, or the `DSMR_VERSION` does not match the meter.
 - **No MQTT connection**: the log shows the broker's reason code; `5` means the
   login was rejected.
+- **A value is missing in Home Assistant**: the broker keeps every discovery
+  message, also a rejected one. Look for an error with `MQTT discovery` in the
+  Home Assistant log.
