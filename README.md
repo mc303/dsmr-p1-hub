@@ -136,9 +136,14 @@ compose file, stop p1-reader and start DSMR Reader.
 
 ```bash
 docker logs p1-reader                                   # "First valid telegram received"
-docker exec -i mosquitto mosquitto_sub -t 'p1-reader/#' -v -W 5 </dev/null
+docker exec mosquitto mosquitto_sub -u p1-reader \
+  -P "$(sed -n 's/^MQTT_PASSWORD=//p' ~/compose/p1-reader/.env)" \
+  -t 'p1-reader/#' -v -W 5 </dev/null                   # values for 5 seconds
 nc <host> 3020                                        # raw telegrams, one per second
 ```
+
+The broker refuses anonymous connections, so the subscribe command logs in with the
+account from `.env`. `not authorised` means that login does not match the broker.
 
 In Home Assistant, the device "P1 Reader" appears with its entities.
 
