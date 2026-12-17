@@ -87,38 +87,34 @@ until a broker is reachable) and to the TCP socket. Read the socket with
 
 ## Deploy on the host
 
-The repository root is laid out like the other compose stacks, so it is copied
-as a whole to `~/compose/p1-reader/`.
+The service runs from a stack folder on the host with the same layout as your
+other stacks. That folder holds your own stack files (`.compose.env`, `start.sh`,
+`stop.sh` and the environment files); they are not part of this repository. The
+repository supplies what belongs to the service itself.
 
-1. Copy everything that is not ignored by git, except `.git` itself. This keeps
-   `.env`, the tooling folders and Python caches at home:
+1. Copy the compose file and the sources into the stack folder:
    ```bash
-   rsync -av --filter=':- .gitignore' --exclude .git ./ you@<host>:compose/p1-reader/
+   rsync -av --exclude='__pycache__' --exclude='*.egg-info' docker-compose-p1-reader.yaml src \
+     you@<host>:compose/p1-reader/
    ```
-2. On the host, create the settings file and fill in the broker login:
+2. Put the settings in the stack's environment files. `.env.example` lists them.
+   The compose file requires `MQTT_USER`, `MQTT_PASSWORD` and `SERIAL_DEVICE`;
+   the rest has a default.
+3. Build, then start. The first build takes about a minute and a half on the host:
    ```bash
    cd ~/compose/p1-reader
-   cp .env.example .env
-   chmod 600 .env
-   ```
-3. Start it. The first run builds the image, which takes about a minute and a half
-   on the host:
-   ```bash
+   docker compose --env-file ./.env --env-file ./.env.sec -p p1-reader -f docker-compose-p1-reader.yaml build
    ./start.sh
    ```
-   This also starts the container, which opens the serial port. If something else
-   still reads the cable, build first without starting and run `./start.sh` only
-   when you switch:
-   ```bash
-   docker compose --env-file ./.env -p p1-reader -f docker-compose-p1-reader.yaml build
-   ```
+   Starting also opens the serial port. If something else still reads the cable,
+   build first and start only when you switch.
 4. Check the log, then verify as described below:
    ```bash
    docker logs p1-reader
    ```
 
-`./stop.sh` stops and removes the container. After a code change, copy the
-folder again and run `./start.sh`.
+`./stop.sh` stops and removes the container. After a code change, copy again and
+build: `start.sh` on the host does not build by itself.
 
 GitHub Actions builds the same image for amd64 and arm64 and publishes it privately to
 `ghcr.io/mc303/dsmr-p1-hub`: tag `main` for every push to `main`, and `1.2.3`, `1.2` and `latest` for
@@ -157,14 +153,15 @@ To roll back, restore the previous compose file, set the input method back to
 ```bash
 docker logs p1-reader                                   # "First valid telegram received"
 docker exec mosquitto mosquitto_sub -u p1-reader \
-  -P "$(sed -n 's/^MQTT_PASSWORD=//p' ~/compose/p1-reader/.env)" \
+  -P "$(sed -n 's/^MQTT_PASSWORD=//p' ~/compose/p1-reader/.env.sec)" \
   -t 'p1-reader/#' -v -W 5 </dev/null                   # values for 5 seconds
 nc <host> 3020                                        # raw telegrams, one per second
 ```
 
 The broker refuses anonymous connections, so the subscribe command logs in with the
-account from `.env`. `not authorised` means that login does not match the broker,
-and `Timed out` after five seconds is normal: the command stops itself.
+account from the stack's environment files (`.env.sec` above). `not authorised` means
+that login does not match the broker, and `Timed out` after five seconds is normal:
+the command stops itself.
 
 In Home Assistant, the device "P1 Reader" appears with its entities, 18 for a
 meter with one M-Bus device.

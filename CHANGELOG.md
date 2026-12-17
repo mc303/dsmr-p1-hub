@@ -12,4 +12,4 @@ Keep a Changelog and the versioning follows Semantic Versioning.
   (16 entities plus two per M-Bus device).
 - TCP socket that streams every raw telegram to any number of clients.
 - Replay mode, which reads telegrams from a file instead of the cable.
-- Compose stack with start and stop scripts, in the layout of the other stacks.
+- Compose file for the service; the stack scripts and environment files live on the host.
