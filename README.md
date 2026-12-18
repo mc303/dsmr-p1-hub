@@ -18,21 +18,19 @@ smart meter P1 ─ USB cable ─ /dev/ttyUSB0 ─ p1-reader ─┬─ MQTT: one 
 - **One reader per cable.** A serial port that two programs read at once gives both
   of them broken telegrams. Stop whatever reads the cable today before you start
   this container.
-- **The image is private.** Pulling it takes a GitHub token with `read:packages`.
 - **The compose file expects your usual stack.** It joins a Docker network named
   `smarthome`, reaches the broker as `mosquitto`, and takes its settings from
   your stack's environment files. On a host without those, change the compose file.
 - **The TCP port has no login.** Anyone who can reach the host can read the raw
   telegrams there.
 
-The image is `ghcr.io/mc303/dsmr-p1-hub` and runs on amd64 and arm64.
+The image `ghcr.io/mc303/dsmr-p1-hub` is public and runs on amd64 and arm64.
 
 ## Install
 
 On the host, in the stack folder:
 
 ```bash
-docker login ghcr.io -u mc303             # once per host, with the token as password
 cd ~/compose/p1-reader && ./start.sh
 docker logs p1-reader                     # look for "First valid telegram received"
 ```

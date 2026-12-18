@@ -24,7 +24,6 @@ Replace the address with yours.
   docker compose --env-file ./.env --env-file ./.env.sec -p $DOCKERCOMPOSE_NAME -f $DOCKERCOMPOSE_FILE up -d --force-recreate --remove-orphans
   ```
 
-- **A GitHub token with `read:packages`**, because the image is private.
 - **A Docker network named `smarthome`**, with your MQTT broker reachable on it
   as `mosquitto`. Is yours named differently? Change the network and `MQTT_HOST` in
   the compose file first.
@@ -32,31 +31,24 @@ Replace the address with yours.
 
 ## Install
 
-1. Log in to the registry on the host, with the GitHub account that can read the
-   image. The password is the token:
-
-   ```bash
-   docker login ghcr.io -u mc303
-   ```
-
-2. Put the compose file in the stack folder, from a checkout of this repository:
+1. Put the compose file in the stack folder, from a checkout of this repository:
 
    ```bash
    rsync -av docker-compose-p1-reader.yaml you@192.168.1.10:compose/p1-reader/
    ```
 
-3. Put the settings in the stack's environment files. Three are required:
+2. Put the settings in the stack's environment files. Three are required:
    `MQTT_USER`, `MQTT_PASSWORD` and `SERIAL_DEVICE`.
    [Change the settings](change-the-settings.md) lists the rest and their defaults.
 
-4. Start the container. This opens the serial port, so stop any other reader of the
+3. Start the container. This opens the serial port, so stop any other reader of the
    cable first:
 
    ```bash
    cd ~/compose/p1-reader && ./start.sh
    ```
 
-5. [Check that it works](check-that-it-works.md).
+4. [Check that it works](check-that-it-works.md).
 
 ## Update to a newer image
 

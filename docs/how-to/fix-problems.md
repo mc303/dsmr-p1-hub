@@ -10,7 +10,6 @@ shows.
 |---|---|---|
 | `required variable MQTT_USER is missing a value: set MQTT_USER in .env` | The setting is in none of the environment files | Add it. The message names whichever of the three required settings is missing. |
 | `network smarthome declared as external, but could not be found` | The host has no network of that name | Create it, or change the network in the compose file to the one your broker is on. |
-| `failed to authorize: failed to fetch anonymous token`, ending in `401` | The host is not logged in to the registry | Log in with `docker login ghcr.io -u mc303` and the token as password. |
 | `error gathering device information while adding custom device "/dev/..."` | The path in `SERIAL_DEVICE` does not exist on the host | Find the cable with `ls -l /dev/serial/by-id/`. |
 | `DSMR_VERSION '...' is unknown, use one of ['2.2', '4', '5']` | `DSMR_VERSION` has another value | Set it to the version the meter prints on the line `1-3:0.2.8`: `50` is `5`, `42` is `4`. See [Change the settings](change-the-settings.md). |
 
