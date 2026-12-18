@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import signal
 import threading
 
 from . import __version__, mqtt, reader, sensors
@@ -33,6 +34,9 @@ async def main() -> None:
 
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
+    # Ctrl+C or docker stop: None on the queue ends the loop below
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(signum, queue.put_nowait, None)
 
     def produce() -> None:
         # Runs in its own thread: serial reading blocks, the event loop must not.
@@ -48,7 +52,10 @@ async def main() -> None:
 
     valid = skipped = 0
     while True:
-        raw, telegram, error = await queue.get()
+        item = await queue.get()
+        if item is None:
+            break
+        raw, telegram, error = item
         if error is not None:
             skipped += 1
             logger.warning("Skipping telegram (%s: %s)", type(error).__name__, error)
@@ -62,6 +69,10 @@ async def main() -> None:
         if valid % SUMMARY_EVERY == 0:
             logger.info("%d valid telegrams published, %d skipped, %d TCP connections served",
                         valid, skipped, stream.connections)
+
+    logger.info("Stopped: %d valid telegrams published, %d skipped, %d TCP connections served",
+                valid, skipped, stream.connections)
+    await stream.stop()
 
 
 if __name__ == "__main__":

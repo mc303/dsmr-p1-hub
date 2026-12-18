@@ -67,10 +67,6 @@ docker compose --env-file ./.env --env-file ./.env.sec -p p1-reader -f docker-co
 cd ~/compose/p1-reader && ./stop.sh
 ```
 
-This takes about ten seconds: the container does not react to Docker's stop signal,
-so Docker ends it with a kill after its grace period. Nothing is lost when that
-happens.
-
 ## If it does not start
 
 [Fix problems](fix-problems.md) lists the messages Compose gives, with their causes.

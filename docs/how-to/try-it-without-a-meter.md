@@ -49,5 +49,3 @@ nc 127.0.0.1 3020
 docker rm -f p1-reader mosquitto
 docker network rm p1-demo
 ```
-
-The `-f` skips the ten seconds a normal stop takes.

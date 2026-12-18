@@ -41,6 +41,7 @@ class Publisher:
         if config.mqtt_user and client is None:
             self._client.username_pw_set(config.mqtt_user, config.mqtt_password)
         self._client.on_connect = self.on_connect
+        self._client.on_connect_fail = self.on_connect_fail
         self._client.reconnect_delay_set(1, 60)
         self._announced: set[str] = set()
 
@@ -75,3 +76,8 @@ class Publisher:
         self._announced.clear()  # a restarted broker may have lost the retained messages
         if self._config.ha_discovery:
             self._announce(sensors.ENTITIES)
+
+    def on_connect_fail(self, client, userdata) -> None:
+        """MQTT callback: the broker could not be reached; paho waits and tries again."""
+        logger.warning("MQTT broker %s:%s not reached, trying again",
+                       self._config.mqtt_host, self._config.mqtt_port)
