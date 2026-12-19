@@ -1,6 +1,6 @@
 [project]
 name = "p1-usb-reader"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reads a Dutch smart meter P1 port over a USB-serial cable and shares the telegrams over MQTT and TCP."
 requires-python = ">=3.11"
 dependencies = [

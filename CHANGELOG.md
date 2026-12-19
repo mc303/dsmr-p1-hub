@@ -3,6 +3,33 @@
 All notable changes to this project are documented here. The format follows
 Keep a Changelog and the versioning follows Semantic Versioning.
 
+## [0.2.0] - 2026-12-19
+
+### Added
+
+- Image on GitHub Container Registry for amd64 and arm64:
+  `ghcr.io/mc303/dsmr-p1-hub`. It is public, so pulling it needs no login. The tag
+  `main` follows the branch; each release also gets its version, the major.minor
+  (`0.2`) and `latest`.
+
+### Changed
+
+- The compose file pulls that image instead of building from the source. To build
+  it yourself, see [Build from the source](docs/how-to/build-from-the-source.md).
+- The documentation is a short README and, under `docs/how-to/`, one page per task.
+
+### Fixed
+
+- The five-minute summary counts every TCP connection served since the start.
+  Before, it showed the clients connected at that moment, almost always none,
+  because DSMR Reader connects anew for every reading.
+- The container stops at once on Docker's stop signal and on Ctrl+C, with exit
+  code 0 and a last log line `Stopped: ...`. Before, a stop waited for Docker's
+  grace period and ended with a kill.
+- An unreachable MQTT broker shows in the log, `MQTT broker <host>:<port> not
+  reached, trying again`, about once a minute. Before, nothing was logged while
+  the container kept trying.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added
